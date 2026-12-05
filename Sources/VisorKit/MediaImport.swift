@@ -83,6 +83,9 @@ public final class MediaImport {
         wifi.log = log
         let receiver = AirshipReceiver(spool: spool)
         receiver.note = log
+        // Take only what this import asked for. The glasses also push every capture still waiting in their own
+        // queue (anything not yet synced to a phone); refused offers get their drop, so the queue moves on.
+        receiver.accept = { [weak self] offer in self?.awaited.contains(offer.uuid) ?? false }
         receiver.describe = { [weak self] id in self?.describe(id) ?? "" }
         receiver.onReceived = { [weak self] received in self?.keep(received) }
         receiver.onProgress = { [weak self] id, got, size in
@@ -146,17 +149,17 @@ public final class MediaImport {
 
     private func keep(_ received: Received) {
         awaited.remove(received.offer.uuid)
+        guard received.verified else {
+            log("A file arrived damaged and was not kept\(describe(received.offer.uuid))")
+            try? FileManager.default.removeItem(at: received.file)
+            return
+        }
         guard let index = captures.firstIndex(where: { c in c.assets.contains { $0.id == received.offer.uuid } }) else {
             log("A file nothing asked for arrived (\(received.offer.uuid.prefix(8))), kept as is")
             _ = try? move(received.file, to: options.output.appendingPathComponent("unknown_\(received.offer.uuid.prefix(8)).\(extensionOf(received.file) ?? "bin")"))
             return
         }
         let capture = captures[index]
-        guard received.verified else {
-            log("A file arrived damaged and was not kept\(describe(received.offer.uuid))")
-            try? FileManager.default.removeItem(at: received.file)
-            return
-        }
         pieces[capture.handle, default: [:]][received.offer.uuid] = received
         captures[index].markDelivered(received.offer.uuid)
         let have = Set(pieces[capture.handle]!.keys)
