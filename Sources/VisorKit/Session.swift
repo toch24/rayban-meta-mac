@@ -201,6 +201,13 @@ public final class GlassesSession {
 
         if let responder = responders[serviceId], !info.hasError {
             do { try await responder(message, mux) } catch { log?("responder for service \(serviceId) failed: \(error)") }
+        } else if serviceId == ServiceIds.airship, !info.hasError {
+            do {
+                if try await AirshipReceiver.refuseUnclaimed(message, mux) {
+                    log?("Refused a file the glasses offered while nothing was receiving")
+                    return
+                }
+            } catch { log?("could not refuse an airship offer: \(error)") }
         }
 
         if let waiter = takeWaiter(for: message, service: serviceId) {
