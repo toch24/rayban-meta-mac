@@ -16,3 +16,5 @@ glasses.json
 
 .DS_Store
 *.log
+
+.vscode/
