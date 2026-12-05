@@ -199,4 +199,15 @@ public final class AirshipReceiver {
     }
 
     private func fileId(_ uuid: [UInt8]) -> [UInt8] { Wire.fieldBytes(1, uuid) }
+
+    /// Answer an offer nobody is receiving with its drop. The glasses push their queue as soon as the link is up;
+    /// an offer left unanswered stalls that queue, and every asset requested later waits behind it forever.
+    static func refuseUnclaimed(_ message: DataXMessage, _ connection: DataXConnection) async throws -> Bool {
+        let info = message.info
+        guard info.channelId & DataX.originatorBit != 0,
+              info.messageType == AirshipMsg.offer || info.messageType == AirshipMsg.offerMultiscope else { return false }
+        let raw = Wire.parseLenient(message.payload).bytes(1)
+        try await connection.send(channel: DataX.mirror(info.channelId), payload: Wire.fieldBytes(1, raw), messageType: AirshipMsg.drop)
+        return true
+    }
 }
